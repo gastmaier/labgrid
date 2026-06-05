@@ -9,6 +9,7 @@ from datetime import datetime
 from fnmatch import fnmatchcase
 
 import attr
+import grpc
 
 from .generated import labgrid_coordinator_pb2
 
@@ -20,7 +21,20 @@ __all__ = [
     "Place",
     "ReservationState",
     "Reservation",
+    "load_tls_channel_credentials",
 ]
+
+_SSL_SYSTEM = object()  # sentinel: --ssl given with no path
+
+def load_tls_channel_credentials(ssl):
+    """Return grpc.ChannelCredentials for TLS, or None for insecure.
+    """
+    if ssl is None:
+        return None
+    if ssl is _SSL_SYSTEM:
+        return grpc.ssl_channel_credentials()
+    return grpc.ssl_channel_credentials(root_certificates=open(ssl, "rb").read())
+
 
 TAG_KEY = re.compile(r"[a-z][a-z0-9_]+")
 TAG_VAL = re.compile(r"[a-z0-9_]?")

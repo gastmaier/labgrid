@@ -21,7 +21,7 @@ import attr
 import grpc
 
 from .config import ResourceConfig
-from .common import ResourceEntry, queue_as_aiter
+from .common import ResourceEntry, queue_as_aiter, load_tls_channel_credentials, _SSL_SYSTEM
 from .generated import labgrid_coordinator_pb2, labgrid_coordinator_pb2_grpc
 from ..util import get_free_port, labgrid_version
 
@@ -831,10 +831,18 @@ class Exporter:
         if urlsplit(f"//{config['coordinator']}").port is None:
             config["coordinator"] += ":20408"
 
-        self.channel = grpc.aio.insecure_channel(
-            target=config["coordinator"],
-            options=channel_options,
-        )
+        channel_credentials = load_tls_channel_credentials(config.get("ssl"))
+        if channel_credentials is not None:
+            self.channel = grpc.aio.secure_channel(
+                target=config["coordinator"],
+                credentials=channel_credentials,
+                options=channel_options,
+            )
+        else:
+            self.channel = grpc.aio.insecure_channel(
+                target=config["coordinator"],
+                options=channel_options,
+            )
         self.stub = labgrid_coordinator_pb2_grpc.CoordinatorStub(self.channel)
         self.out_queue = asyncio.Queue()
         self.pump_task = None
@@ -1107,6 +1115,14 @@ def main():
         default=False,
         help="enable isolated mode (always request SSH forwards)",
     )
+    parser.add_argument(
+        "--ssl",
+        metavar="PATH",
+        nargs="?",
+        const=_SSL_SYSTEM,
+        default=None,
+        help="enable TLS; optional path to PEM CA bundle (default: system certificates)",
+    )
     parser.add_argument("--pystuck", action="store_true", help="enable pystuck")
     parser.add_argument(
         "--pystuck-port", metavar="PORT", type=int, default=6667, help="use a different pystuck port than 6667"
@@ -1123,6 +1139,7 @@ def main():
         "resources": args.resources,
         "coordinator": args.coordinator,
         "isolated": args.isolated,
+        "ssl": args.ssl,
     }
 
     print(f"exporter name: {config['name']}")

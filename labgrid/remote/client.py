@@ -41,6 +41,8 @@ from .common import (
     TAG_KEY,
     TAG_VAL,
     queue_as_aiter,
+    load_tls_channel_credentials,
+    _SSL_SYSTEM,
 )
 from .. import Environment, Target, target_factory
 from ..exceptions import NoDriverFoundError, NoResourceFoundError, InvalidConfigError
@@ -98,6 +100,7 @@ class ClientSession:
     prog = attr.ib(default=None, validator=attr.validators.optional(attr.validators.instance_of(str)))
     args = attr.ib(default=None, validator=attr.validators.optional(attr.validators.instance_of(argparse.Namespace)))
     monitor = attr.ib(default=False, validator=attr.validators.instance_of(bool))
+    ssl = attr.ib(default=None)
 
     def gethostname(self):
         return os.environ.get("LG_HOSTNAME", gethostname())
@@ -120,10 +123,18 @@ class ClientSession:
             ("grpc.http2.max_pings_without_data", 0),  # no limit
         ]
 
-        self.channel = grpc.aio.insecure_channel(
-            target=self.address,
-            options=channel_options,
-        )
+        channel_credentials = load_tls_channel_credentials(self.ssl)
+        if channel_credentials is not None:
+            self.channel = grpc.aio.secure_channel(
+                target=self.address,
+                credentials=channel_credentials,
+                options=channel_options,
+            )
+        else:
+            self.channel = grpc.aio.insecure_channel(
+                target=self.address,
+                options=channel_options,
+            )
         self.stub = labgrid_coordinator_pb2_grpc.CoordinatorStub(self.channel)
 
         self.out_queue = asyncio.Queue()
@@ -1872,6 +1883,14 @@ def get_parser(auto_doc_mode=False) -> "argparse.ArgumentParser | AutoProgramArg
     )
     parser.add_argument("-v", "--verbose", action="count", default=0)
     parser.add_argument("-P", "--proxy", type=str, help="proxy connections via given ssh host")
+    parser.add_argument(
+        "--ssl",
+        metavar="PATH",
+        nargs="?",
+        const=_SSL_SYSTEM,
+        default=None,
+        help="enable TLS; optional path to PEM CA bundle (default: system certificates)",
+    )
     subparsers = parser.add_subparsers(
         dest="command",
         title="available subcommands",
@@ -2330,6 +2349,7 @@ def main():
         "env": env,
         "role": role,
         "prog": parser.prog,
+        "ssl": args.ssl,
     }
 
     if args.command and args.command != "help":

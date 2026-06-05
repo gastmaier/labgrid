@@ -406,3 +406,40 @@ connection as a requirement.
 One remaining issue here is the forward of UDP connections, which is currently
 not possible. UDP connections are used by some of the power backends in the
 form of SNMP.
+
+.. _tls-encryption:
+
+TLS Encryption
+--------------
+
+The coordinator uses ``grpc`` to communicate with both clients and exporters,
+and this connection is not encrypted by the coordinator, use a reverse proxy to
+add TLS. Clients and exporters support enabling TLS to communicate with the
+reverse proxy.
+
+Coordinator
+~~~~~~~~~~~
+
+Use a reverse proxy to add TLS, for example with ``nginx``:
+
+.. code-block:: nginx
+
+    server {
+        listen 20407 ssl http2;
+        server_name labgrid.example.com;
+
+        ssl_certificate     /etc/ssl/labgrid-coordinator.crt;
+        ssl_certificate_key /etc/ssl/labgrid-coordinator.key;
+
+        location / {
+            grpc_pass grpc://127.0.0.1:20408;
+        }
+    }
+
+
+Client & Exporter
+~~~~~~~~~~~~~~~~~
+
+Pass ``--ssl`` to enable TLS. Provide a certificate to use explicitely, or
+empty to use the system certificates, including ``SSL_CERT_FILE`` enviroment
+variable.
